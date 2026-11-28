@@ -3,3 +3,7 @@ _site/
 __pycache__/
 .env
 pc_push.log
+voices/
+audio/
+logs/
+.ntfy_topic

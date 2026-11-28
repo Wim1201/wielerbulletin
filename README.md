@@ -2,12 +2,41 @@
 
 Elke ochtend om acht uur vijf minuten wielernieuws, voorgelezen als zakelijk nieuwsbulletin. Een PWA in geel en zwart die je via Safari op je iPhone-beginscherm zet.
 
-## Hoe het werkt
+## Huidige opzet (sinds 28 november 2026): alles op de pc
+
+Geen GitHub en geen ElevenLabs. Audio met de gratis computerstem Piper (Nathalie, `nl_BE-nathalie-medium`),
+meldingen via ntfy (onderwerp in `.ntfy_topic`, hetzelfde als bij De week in commentaren). De stemmen komen
+uit `C:\Users\Wim\week-in-commentaren\voices`. Claude draait op het Claude-abonnement (geen API-sleutel).
+
+| Wanneer | Taakplanner-taak → script | Wat |
+|---|---|---|
+| zaterdag 07:00 | "Wielerbulletin van de week" → `scripts\zaterdag.bat` | `weekinfo.py` zet `logs\opdracht.md` klaar, `claude -p` schrijft `week\<zaterdag>.md` (opdracht: `prompts\weekbulletin.md`), `maak_audio_lokaal.py` controleert het en maakt `audio\week-<zaterdag>.mp3` plus `-telefoon.mp3`, zet de mp3 als "Wielerbulletin van de week <datum>.mp3" in iCloud Drive\Podcasts en stuurt een melding. Bij een fout: ntfy-melding "run mislukt". |
+| elke 5 min, 07:30–09:00 | "Wielerbulletin push" → `scripts\push_episodes.bat` | `audio_nieuwe_afleveringen.py` maakt een mp3 van elk nieuw bestand in `episodes\` (jonger dan 36 uur, nog geen mp3, geen `.mislukt`) en stuurt een melding. Doet niets als er niets nieuws is. Geen git meer. |
+
+De dagelijkse scripts in `episodes\` komen van geplande Claude-taken buiten deze map.
+
+Logboeken: `logs\zaterdag.log` (kort), `logs\claude-<datum_tijd>.log` (uitvoer van Claude), `pc_push.log` (push-taak).
+Opnieuw proberen na een mislukte aflevering: verwijder `audio\<id>.mislukt`.
+
+Het weekbulletin heet `week-<datum>` (optie `--audio-naam` van `maak_audio_lokaal.py`), zodat het niet botst met
+de dagaflevering van dezelfde zaterdag (`audio\<datum>.mp3`, in iCloud "Wielerbulletin <datum>.mp3").
+
+Getest op 28-11-2026:
+- zaterdag-run handmatig gestart om 15:10: GESLAAGD (`week\2026-11-28.md`, mp3 nu `audio\week-2026-11-28.mp3`);
+- `zaterdag.bat` opnieuw (controlemodus): ziet `audio\week-2026-11-28.mp3` en doet niets;
+- `--audio-naam` met het weekbulletin: mp3 onder de nieuwe naam gemaakt;
+- `push_episodes.bat`: maakte `audio\2026-11-28.mp3` van `episodes\2026-11-28.md` en stuurde de melding; tweede run deed niets.
+
+Taken (opnieuw) registreren, in de Opdrachtprompt:
+`schtasks /Create /TN "Wielerbulletin van de week" /XML "C:\Users\Wim\Documents\Wielerbulletin\scripts\taakplanner-zaterdag.xml" /F`
+(de push-taak: zie "Pc-push instellen" hieronder). Proef: `schtasks /Run /TN "<naam>"` en daarna het logboek bekijken.
+
+## Hoe het werkt (oorspronkelijke opzet, dagelijks; niet meer in gebruik)
 
 | Tijd | Wie | Wat |
 |---|---|---|
 | 07:45 (vrijdag ook 07:25) | Geplande Claude-taken | Zoeken het nieuws, schrijven `episodes/<datum>.md` (en op vrijdag `<datum>-vrijdagspecial.md`) en zetten het bestand in de map op Wims pc (`C:\Users\Wim\Documents\Wielerbulletin`, "Werk in een map"). Pc moet aanstaan met de Claude-app open. |
-| 07:30–09:00, elke 5 min | Windows Taakplanner → `scripts/push_episodes.bat` | Commit en pusht nieuwe bestanden in `episodes/` (de geplande taak kan op de pc geen git uitvoeren). Logboek: `pc_push.log`. |
+| 07:30–09:00, elke 5 min | Windows Taakplanner → `scripts/push_episodes.bat` | (Tot 28-11-2026) commit en pusht nieuwe bestanden in `episodes/`. Logboek: `pc_push.log`. |
 | reserve | GitHub Action `write.yml` | Schrijft hetzelfde via de Anthropic API. Schema staat uit; alleen handmatig te starten (vereist secret `ANTHROPIC_API_KEY`). |
 | ± 07:50 | `publish.yml` (bij elke push, of aangeroepen door `write.yml`) | Spreekt elk hoofdstuk in met ElevenLabs (`eleven_v4`), voegt samen, berekent hoofdstuktijden en golfvorm, schrijft `feed.json` en publiceert naar GitHub Pages |
 | 08:00 | De app | Haalt `feed.json` op en zet het nieuwe bulletin klaar |
@@ -49,6 +78,7 @@ schtasks /Create /TN "Wielerbulletin push" /TR "C:\Users\Wim\Documents\Wielerbul
 ```
 
 Testen: `schtasks /Run /TN "Wielerbulletin push"` en daarna `pc_push.log` bekijken (staat er niets nieuws, dan blijft het logboek leeg).
+De secties hieronder (kosten, ElevenLabs) horen bij de oorspronkelijke opzet.
 
 ## Kosten
 
