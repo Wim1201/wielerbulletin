@@ -27,6 +27,13 @@ Getest op 28-11-2026:
 - `--audio-naam` met het weekbulletin: mp3 onder de nieuwe naam gemaakt;
 - `push_episodes.bat`: maakte `audio\2026-11-28.mp3` van `episodes\2026-11-28.md` en stuurde de melding; tweede run deed niets.
 
+Aanmelden van Claude in de geplande runs: gebruikersvariabele `CLAUDE_CODE_OAUTH_TOKEN` (token van het abonnement,
+gemaakt met `claude setup-token` op 29-11-2026, ongeveer een jaar geldig: vernieuwen vóór eind november 2027).
+Zonder deze variabele verliep de gewone aanmelding en mislukten de runs van 21-11 en 28-11 om 07:00 ("OAuth session expired").
+Vernieuwen: `claude setup-token`, token kopiëren, dan `powershell -ExecutionPolicy Bypass -File scripts\token_opslaan.ps1`
+(weigert alles wat niet met `sk-ant-oat01-` begint). Per ongeluk als opdracht geplakt? Dan `scripts\token_uit_geschiedenis.ps1`:
+zet het token uit de PowerShell-geschiedenis in de variabele en wist het daar. Getest op 29-11-2026: `claude -p` werkt met het token.
+
 Taken (opnieuw) registreren, in de Opdrachtprompt:
 `schtasks /Create /TN "Wielerbulletin van de week" /XML "C:\Users\Wim\Documents\Wielerbulletin\scripts\taakplanner-zaterdag.xml" /F`
 (de push-taak: zie "Pc-push instellen" hieronder). Proef: `schtasks /Run /TN "<naam>"` en daarna het logboek bekijken.
