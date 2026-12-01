@@ -13,7 +13,7 @@ For every script in episodes/*.md (last KEEP_DAYS days) this:
 Already rendered episodes are skipped (keyed on a hash of the script), so a
 re-run only renders what is new. No accounts, API keys or secrets are needed.
 
-The voice is PIPER_VOICE (default nl_BE-nathalie-medium); it is downloaded once
+The voice is PIPER_VOICE (default nl_NL-ronnie-medium); it is downloaded once
 from Hugging Face into --voices (the workflow caches that folder).
 
 Usage:
@@ -36,9 +36,10 @@ from pathlib import Path
 
 import numpy as np
 
-DEFAULT_VOICE = "nl_BE-nathalie-medium"
-PIPER_TEMPO = 1.08          # Piper length_scale: >1 is a little calmer
-PARAGRAPH_PAUSE = 0.35      # seconds of silence between two paragraphs
+DEFAULT_VOICE = "nl_NL-ronnie-medium"
+PIPER_TEMPO = 1.1           # Piper length_scale: >1 is a little calmer
+SENTENCE_PAUSE = 0.4        # seconds of silence between two sentences
+PARAGRAPH_PAUSE = 0.4       # seconds of silence between two paragraphs
 KEEP_DAYS = int(os.environ.get("KEEP_DAYS", "14"))
 # Specials (e.g. the weekly Friday special) are kept longer than the daily bulletin.
 KEEP_DAYS_SPECIAL = int(os.environ.get("KEEP_DAYS_SPECIAL", "56"))
@@ -129,13 +130,13 @@ def piper_voice():
 
 def tts_piper(text: str, out: Path) -> None:
     """Render one chapter to mp3 with Piper: paragraph by paragraph, with a
-    short silence in between."""
+    short silence between sentences and between paragraphs."""
     voice = piper_voice()
     from maak_audio_lokaal import stilte
 
     paragraphs = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", text)]
     pcm = stilte(PARAGRAPH_PAUSE, voice.rate).join(
-        voice.spreek(p) for p in paragraphs if p)
+        voice.spreek(p, zin_pauze=SENTENCE_PAUSE) for p in paragraphs if p)
     if not pcm:
         raise RuntimeError("Piper returned no audio")
     # Piper gives raw 16-bit mono PCM; encode to the same mp3 format as the

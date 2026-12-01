@@ -25,7 +25,7 @@ concurrency:
 env:
   # The one place to change the voice (<language>-<name>-<quality>, see
   # https://huggingface.co/rhasspy/piper-voices).
-  PIPER_VOICE: nl_BE-nathalie-medium
+  PIPER_VOICE: nl_NL-ronnie-medium
 
 jobs:
   build:
@@ -89,6 +89,12 @@ jobs:
         with:
           path: voices
           key: piper-voice-${{ env.PIPER_VOICE }}
+
+      # Download the voice now if the cache did not have it, so a problem with the
+      # voice shows up on the day it is changed and not at the next morning's bulletin.
+      - name: Piper-stem klaarzetten
+        run: |
+          python -c "import os, sys; sys.path.insert(0, 'scripts'); from maak_audio_lokaal import stem_bestand; print(stem_bestand(os.environ['PIPER_VOICE'], 'voices'))"
 
       - name: Maak audio met Piper
         env:

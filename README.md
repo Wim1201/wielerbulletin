@@ -32,11 +32,13 @@ Belangrijk:
 
 ### De stem
 
-De stem staat op één plek: `PIPER_VOICE` bovenaan `.github/workflows/publish.yml` (nu `nl_BE-nathalie-medium`,
-Vlaamse vrouwenstem). De naam is `<taal>-<naam>-<kwaliteit>` uit <https://huggingface.co/rhasspy/piper-voices>.
+De stem staat op één plek: `PIPER_VOICE` bovenaan `.github/workflows/publish.yml`. Sinds 01-12-2026 is dat
+`nl_NL-ronnie-medium` (Ronnie, Nederlandse mannenstem), gekozen na het vergelijken van de proefopnamen;
+de afleveringen tot en met 01-12-2026 zijn ingesproken met `nl_BE-nathalie-medium`. De naam is `<taal>-<naam>-<kwaliteit>` uit <https://huggingface.co/rhasspy/piper-voices>.
 De Action downloadt de stem één keer (ongeveer 60 MB) en bewaart hem in de Actions-cache.
-Tempo en pauzes staan in `scripts/build_episodes.py`: `PIPER_TEMPO` (1.08, hoger is rustiger),
-`PARAGRAPH_PAUSE` (0,35 s tussen alinea's) en `PAUSE_SECONDS` (0,8 s tussen hoofdstukken).
+Tempo en pauzes staan in `scripts/build_episodes.py`, gelijk aan de proefopnamen: `PIPER_TEMPO` (1.1, hoger
+is rustiger), `SENTENCE_PAUSE` (0,4 s tussen zinnen), `PARAGRAPH_PAUSE` (0,4 s tussen alinea's) en
+`PAUSE_SECONDS` (0,8 s tussen hoofdstukken).
 
 Een andere stem geldt alleen voor nieuwe of gewijzigde afleveringen; wat al is ingesproken blijft zoals het is.
 
