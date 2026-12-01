@@ -102,37 +102,56 @@ def lees_aflevering(path: Path) -> dict:
 
 
 # ------------------------------------------------------------------ stemmen
-def stem_bestand(key: str) -> Path:
-    model = VOICES_DIR / f"{key}.onnx"
-    config = VOICES_DIR / f"{key}.onnx.json"
+def stem_bestand(key: str, stemmen_map: Path | None = None) -> Path:
+    """Geeft het pad van de stem; downloadt hem de eerste keer (drie pogingen)."""
+    import time
+    map_ = Path(stemmen_map) if stemmen_map else VOICES_DIR
+    model = map_ / f"{key}.onnx"
+    config = map_ / f"{key}.onnx.json"
     if model.exists() and config.exists():
         return model
     taal, naam, kwaliteit = key.split("-")
-    VOICES_DIR.mkdir(exist_ok=True)
+    map_.mkdir(parents=True, exist_ok=True)
     for doel in (config, model):
         url = f"{HF}/{taal.split('_')[0]}/{taal}/{naam}/{kwaliteit}/{doel.name}"
         print(f"Stem downloaden: {url}")
         tmp = doel.with_suffix(doel.suffix + ".deel")
-        urllib.request.urlretrieve(url, tmp)
+        for poging in range(3):
+            try:
+                urllib.request.urlretrieve(url, tmp)
+                break
+            except urllib.error.HTTPError as e:
+                if e.code == 404 or poging == 2:   # stem bestaat niet: niet opnieuw proberen
+                    raise
+            except OSError:
+                if poging == 2:
+                    raise
+            time.sleep(10 * (poging + 1))
         tmp.replace(doel)
     return model
 
 
 class Stem:
-    def __init__(self, key: str):
+    """Een Piper-stem. tempo = length_scale (>1 is rustiger); standaard TEMPO."""
+
+    def __init__(self, key: str, tempo: float | None = None, stemmen_map: Path | None = None):
         from piper import PiperVoice  # pip install piper-tts
-        self.voice = PiperVoice.load(str(stem_bestand(key)))
+        self.tempo = TEMPO if tempo is None else tempo
+        self.voice = PiperVoice.load(str(stem_bestand(key, stemmen_map)))
         self.rate = self.voice.config.sample_rate
         try:
             from piper import SynthesisConfig
-            self.cfg = SynthesisConfig(length_scale=TEMPO)
+            self.cfg = SynthesisConfig(length_scale=self.tempo)
         except ImportError:   # oudere piper-tts
             self.cfg = None
 
-    def spreek(self, tekst: str) -> bytes:
-        if self.cfg is not None:
-            return b"".join(c.audio_int16_bytes for c in self.voice.synthesize(tekst, syn_config=self.cfg))
-        return b"".join(self.voice.synthesize_stream_raw(tekst, length_scale=TEMPO))
+    def spreek(self, tekst: str, zin_pauze: float = 0.0) -> bytes:
+        """Tekst naar 16-bit mono PCM; zin_pauze = seconden stilte tussen twee zinnen."""
+        if self.cfg is not None:   # Piper geeft een stuk audio per zin
+            zinnen = [c.audio_int16_bytes for c in self.voice.synthesize(tekst, syn_config=self.cfg)]
+            return stilte(zin_pauze, self.rate).join(zinnen)
+        return b"".join(self.voice.synthesize_stream_raw(
+            tekst, length_scale=self.tempo, sentence_silence=zin_pauze))
 
 
 def stilte(seconden: float, rate: int) -> bytes:

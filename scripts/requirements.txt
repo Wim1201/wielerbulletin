@@ -1,2 +1,2 @@
-requests>=2.31
 numpy>=1.26
+piper-tts==1.8.0

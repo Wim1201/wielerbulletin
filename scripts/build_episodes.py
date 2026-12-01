@@ -4,17 +4,21 @@ Build the Wielerbulletin feed.
 
 For every script in episodes/*.md (last KEEP_DAYS days) this:
   1. splits the script into chapters (## headings),
-  2. renders each chapter with ElevenLabs (model eleven_v4 by default),
+  2. renders each chapter with Piper (free offline voice, pip package piper-tts;
+     the Piper code is shared with maak_audio_lokaal.py),
   3. joins the chapters into one mp3 with a short pause in between,
   4. stores chapter start times and a waveform envelope for the app,
   5. writes feed.json and removes audio older than KEEP_DAYS.
 
-Already rendered episodes are skipped (keyed on a hash of the script),
-so re-running the workflow costs no extra ElevenLabs credits.
+Already rendered episodes are skipped (keyed on a hash of the script), so a
+re-run only renders what is new. No accounts, API keys or secrets are needed.
+
+The voice is PIPER_VOICE (default nl_BE-nathalie-medium); it is downloaded once
+from Hugging Face into --voices (the workflow caches that folder).
 
 Usage:
   python scripts/build_episodes.py --episodes episodes --store store
-  python scripts/build_episodes.py ... --fake-tts     # test without API calls
+  python scripts/build_episodes.py ... --fake-tts     # test without Piper
 """
 from __future__ import annotations
 
@@ -28,13 +32,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 import numpy as np
 
-API_BASE = "https://api.elevenlabs.io/v1"
-DEFAULT_MODEL = "eleven_v4"
+DEFAULT_VOICE = "nl_BE-nathalie-medium"
+PIPER_TEMPO = 1.08          # Piper length_scale: >1 is a little calmer
+PARAGRAPH_PAUSE = 0.35      # seconds of silence between two paragraphs
 KEEP_DAYS = int(os.environ.get("KEEP_DAYS", "14"))
 # Specials (e.g. the weekly Friday special) are kept longer than the daily bulletin.
 KEEP_DAYS_SPECIAL = int(os.environ.get("KEEP_DAYS_SPECIAL", "56"))
@@ -78,6 +82,7 @@ def parse_episode(path: Path) -> dict:
             current["lines"].append(line)
     for ch in chapters:
         text = "\n".join(ch.pop("lines")).strip()
+        text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)   # [link](url) -> link
         # Plain text for TTS: no markdown emphasis, no pipes from team names.
         ch["text"] = re.sub(r"[*_`#>]", "", text).replace("|", " ")
     chapters = [c for c in chapters if c["text"]]
@@ -103,41 +108,42 @@ def parse_episode(path: Path) -> dict:
 
 # ---------------------------------------------------------------- TTS
 
-def tts_elevenlabs(text: str, out: Path) -> None:
-    """Render one chapter to mp3 via ElevenLabs. Falls back to the
-    text-to-dialogue endpoint if the TTS endpoint rejects the model."""
-    import requests
+_voice = None   # loaded once, on the first chapter
 
-    key = os.environ["ELEVENLABS_API_KEY"]
-    voice = os.environ["ELEVENLABS_VOICE_ID"]
-    model = os.environ.get("ELEVENLABS_MODEL", DEFAULT_MODEL)
-    headers = {"xi-api-key": key, "Content-Type": "application/json", "Accept": "audio/mpeg"}
-    params = {"output_format": "mp3_44100_128"}
-    # Steady, businesslike delivery: high stability, no added style.
-    settings = {"stability": 0.7, "similarity_boost": 0.8, "style": 0.0,
-                "use_speaker_boost": True, "speed": 1.0}
 
-    attempts = [
-        (f"{API_BASE}/text-to-speech/{voice}",
-         {"text": text, "model_id": model, "language_code": "nl", "voice_settings": settings}),
-        (f"{API_BASE}/text-to-dialogue",
-         {"inputs": [{"text": text, "voice_id": voice}], "model_id": model,
-          "language_code": "nl", "settings": {"stability": settings["stability"]}}),
-    ]
-    last_error = ""
-    for url, payload in attempts:
-        for attempt in range(4):
-            r = requests.post(url, params=params, headers=headers, json=payload, timeout=300)
-            if r.status_code == 200 and r.content:
-                out.write_bytes(r.content)
-                return
-            last_error = f"{url} -> HTTP {r.status_code}: {r.text[:300]}"
-            if r.status_code in (429, 500, 502, 503, 504):
-                time.sleep(5 * (attempt + 1))
-                continue
-            break  # client error: try the next endpoint
-        print(f"  ! {last_error}", file=sys.stderr)
-    raise RuntimeError(f"ElevenLabs failed: {last_error}")
+def voice_name() -> str:
+    return os.environ.get("PIPER_VOICE", "").strip() or DEFAULT_VOICE
+
+
+def piper_voice():
+    """The Piper voice (class Stem from maak_audio_lokaal.py), loaded on first use."""
+    global _voice
+    if _voice is None:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from maak_audio_lokaal import Stem
+        voices = Path(os.environ.get("PIPER_VOICES_DIR", "").strip() or "voices")
+        _voice = Stem(voice_name(), tempo=PIPER_TEMPO, stemmen_map=voices)
+        print(f"Piper voice: {voice_name()} ({_voice.rate} Hz)")
+    return _voice
+
+
+def tts_piper(text: str, out: Path) -> None:
+    """Render one chapter to mp3 with Piper: paragraph by paragraph, with a
+    short silence in between."""
+    voice = piper_voice()
+    from maak_audio_lokaal import stilte
+
+    paragraphs = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", text)]
+    pcm = stilte(PARAGRAPH_PAUSE, voice.rate).join(
+        voice.spreek(p) for p in paragraphs if p)
+    if not pcm:
+        raise RuntimeError("Piper returned no audio")
+    # Piper gives raw 16-bit mono PCM; encode to the same mp3 format as the
+    # pause in concat_with_pauses.
+    subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-y", "-f", "s16le", "-ar", str(voice.rate),
+         "-ac", "1", "-i", "-", "-ar", str(SAMPLE_RATE), "-b:a", "128k", str(out)],
+        input=pcm, check=True)
 
 
 def tts_fake(text: str, out: Path) -> None:
@@ -182,7 +188,7 @@ def concat_with_pauses(parts: list[Path], out: Path, workdir: Path) -> list[floa
         starts.append(round(t, 2))
         lines.append(f"file '{part}'")
         t += duration_of(part)
-    listing.write_text("\n".join(lines))
+    listing.write_text("\n".join(lines), encoding="utf-8")
     # Re-encode for a clean, gapless single file (mono 64 kbps keeps it small).
     subprocess.run(
         ["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
@@ -213,14 +219,14 @@ def render_episode(ep: dict, audio_dir: Path, fake: bool) -> dict:
     mp3 = audio_dir / f"{ep['id']}.mp3"
     meta_path = audio_dir / f"{ep['id']}.json"
     if mp3.exists() and meta_path.exists():
-        meta = json.loads(meta_path.read_text())
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
         if meta.get("hash") == ep["hash"]:
             print(f"= {ep['id']}: up to date")
             return meta
 
     print(f"+ {ep['id']}: rendering {len(ep['chapters'])} chapters"
           f" ({sum(len(c['text']) for c in ep['chapters'])} chars)")
-    tts = tts_fake if fake else tts_elevenlabs
+    tts = tts_fake if fake else tts_piper
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         parts = []
@@ -237,9 +243,9 @@ def render_episode(ep: dict, audio_dir: Path, fake: bool) -> dict:
         "chapters": [{"title": c["title"], "start": s, "level": c["level"]}
                      for c, s in zip(ep["chapters"], starts)],
         "peaks": waveform_peaks(mp3),
-        "model": "fake" if fake else os.environ.get("ELEVENLABS_MODEL", DEFAULT_MODEL),
+        "model": "fake" if fake else f"piper:{voice_name()}",
     }
-    meta_path.write_text(json.dumps(meta))
+    meta_path.write_text(json.dumps(meta), encoding="utf-8")
     return meta
 
 
@@ -249,15 +255,15 @@ def main() -> int:
     ap.add_argument("--store", default="store", help="persistent audio store (audio branch)")
     ap.add_argument("--fake-tts", action="store_true")
     ap.add_argument("--today", help="override today's date (YYYY-MM-DD) for testing")
+    ap.add_argument("--voices", help="folder with Piper voices (default: voices, or PIPER_VOICES_DIR)")
     args = ap.parse_args()
 
-    if not args.fake_tts:
-        missing = [k for k in ("ELEVENLABS_API_KEY", "ELEVENLABS_VOICE_ID")
-                   if not os.environ.get(k, "").strip()]
-        if missing:
-            annotate("Secret ontbreekt of is leeg: " + ", ".join(missing)
-                     + " (Settings > Secrets and variables > Actions)")
-            return 1
+    # Names such as Pogačar must never break on a non-UTF-8 console (Windows).
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    if args.voices:
+        os.environ["PIPER_VOICES_DIR"] = args.voices
 
     today = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
     cutoff = today - dt.timedelta(days=KEEP_DAYS - 1)
@@ -313,7 +319,7 @@ def main() -> int:
     (store / "feed.json").write_text(json.dumps({
         "generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "episodes": feed,
-    }, ensure_ascii=False, indent=1))
+    }, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"feed.json: {len(feed)} episodes")
     # Fail the run (and notify) if any of today's episodes could not be built;
     # older episodes that fail are logged but do not block publishing.

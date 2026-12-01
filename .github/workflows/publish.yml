@@ -1,4 +1,5 @@
-# Renders new episode scripts with ElevenLabs and publishes app + audio to GitHub Pages.
+# Renders new episode scripts with Piper (free offline voice, no accounts or secrets)
+# and publishes app + audio to GitHub Pages.
 # Audio lives on the orphan branch "audio" (force-pushed, last 14 days only),
 # so the repository does not grow by a few MB every day.
 name: Publiceer Wielerbulletin
@@ -20,6 +21,11 @@ permissions:
 concurrency:
   group: wielerbulletin-publish
   cancel-in-progress: false
+
+env:
+  # The one place to change the voice (<language>-<name>-<quality>, see
+  # https://huggingface.co/rhasspy/piper-voices).
+  PIPER_VOICE: nl_BE-nathalie-medium
 
 jobs:
   build:
@@ -76,13 +82,19 @@ jobs:
       - name: Installeer Python-pakketten
         run: pip install -q -r scripts/requirements.txt
 
-      - name: Maak audio met ElevenLabs
+      # The Piper voice (about 60 MB) is downloaded from Hugging Face once and then
+      # kept in the Actions cache, so the daily run does not depend on that site.
+      - name: Piper-stem uit cache
+        uses: actions/cache@v4
+        with:
+          path: voices
+          key: piper-voice-${{ env.PIPER_VOICE }}
+
+      - name: Maak audio met Piper
         env:
-          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
-          ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
-          ELEVENLABS_MODEL: ${{ vars.ELEVENLABS_MODEL || 'eleven_v4' }}
           TZ: Europe/Amsterdam
-        run: python scripts/build_episodes.py --episodes episodes --store store
+          PYTHONUTF8: "1"
+        run: python scripts/build_episodes.py --episodes episodes --store store --voices voices
 
       - name: Bewaar audio-opslag
         env:
