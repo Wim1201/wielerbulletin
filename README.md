@@ -53,6 +53,15 @@ Alle tekst wordt als UTF-8 gelezen en weggeschreven (`feed.json`, de hoofdstukge
 logboek), zodat namen als Pogačar en Tábor goed blijven. In `push_episodes.bat` staat daarom
 `set PYTHONIOENCODING=utf-8`, in `publish.yml` `PYTHONUTF8: "1"`.
 
+### Getest op 01-12-2026
+
+- `publish.yml` na de push van 12:02 (run 46632483633): geslaagd in ruim een minuut audio maken; 29-11, 30-11
+  en 01-12 ingesproken met Piper, oudere afleveringen overgeslagen ("up to date"), 9 afleveringen in `feed.json`.
+- De app toont "Vandaag, 1 december" met audio van 5:14, negen hoofdstukken met tijden en de golfvorm;
+  Pogačar en Tábor staan er goed in.
+- `push_episodes.bat` zonder nieuwe bestanden: doet niets, `pc_push.log` blijft ongewijzigd.
+- Nog niet in het echt gezien: de eerste automatische push door de Taakplanner (2 december, vanaf 07:30).
+
 ## Het weekbulletin op zaterdag (op de pc, ongewijzigd)
 
 Geen GitHub. `scripts\zaterdag.bat` (Taakplanner, zaterdag 07:00): `weekinfo.py` zet `logs\opdracht.md` klaar,
