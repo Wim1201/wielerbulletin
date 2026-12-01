@@ -79,6 +79,18 @@ logboek), zodat namen als Pogačar en Tábor goed blijven. In `push_episodes.bat
 - `push_episodes.bat` zonder nieuwe bestanden: doet niets, `pc_push.log` blijft ongewijzigd.
 - Nog niet in het echt gezien: de eerste automatische push door de Taakplanner (2 december, vanaf 07:30).
 
+Na de overstap op `podcast.json` (zelfde dag):
+
+- Run na de push (46649139898) en handmatige run (46649343507): beide geslaagd in ongeveer 45 seconden,
+  stap "Maak audio (piper)", alle 9 afleveringen "up to date", niets opnieuw ingesproken; de mp3's op de
+  branch `audio` zijn ongewijzigd.
+- Melding: bij de push-run "Geen nieuwe aflevering, geen melding", bij de handmatige run "Melding verstuurd"
+  en aangekomen bij ntfy ("Het Wielerbulletin staat in de app").
+- ElevenLabs alleen droog getest, op de pc en zonder tegoed: met `"engine": "elevenlabs"` slaat de Action de
+  twee Piper-stappen over en draait "Maak audio (elevenlabs)" met `eleven_v4`; zonder de secrets stopt het
+  script met een foutmelding (exitcode 1). Een echte aflevering met ElevenLabs is niet gemaakt.
+- Nog niet in het echt gezien: de melding bij een nieuwe aflevering na een gewone push (2 december).
+
 ## Het weekbulletin op zaterdag (op de pc, ongewijzigd)
 
 Geen GitHub. `scripts\zaterdag.bat` (Taakplanner, zaterdag 07:00): `weekinfo.py` zet `logs\opdracht.md` klaar,
