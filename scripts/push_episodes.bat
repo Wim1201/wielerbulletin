@@ -1,10 +1,22 @@
 @echo off
 rem Wielerbulletin: pusht nieuwe afleveringen die de geplande Claude-taak in episodes\ heeft gezet.
+rem GitHub (publish.yml) maakt daarna de audio met Piper en zet de aflevering in de app.
+rem Op deze pc wordt geen audio meer gemaakt.
 rem Draait via Windows Taakplanner elke 5 minuten tussen 07:30 en 09:00. Doet niets als er niets nieuws is.
 rem Logboek: pc_push.log in de hoofdmap van de repo.
 setlocal
 cd /d "%~dp0.."
+rem Uitvoer van Python als UTF-8, anders loopt het vast op tekens als de c-hacek in Pogacar.
+set PYTHONIOENCODING=utf-8
 set LOG=pc_push.log
+
+rem 0. Alleen pushen vanaf main: op een andere branch zou de aflevering nooit op GitHub komen.
+set BRANCH=
+for /f %%b in ('git rev-parse --abbrev-ref HEAD 2^>nul') do set BRANCH=%%b
+if /i not "%BRANCH%"=="main" (
+  echo %date% %time%  NIET OP MAIN, branch is "%BRANCH%": niets gedaan>>%LOG%
+  exit /b 1
+)
 
 rem 1. Nieuwe of gewijzigde afleveringen committen (alleen episodes\*.md)
 rem (geen findstr-regex met $: die werkt niet op de LF-uitvoer van git)
