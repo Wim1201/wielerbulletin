@@ -1,0 +1,18 @@
+{
+  "title": "Wielerbulletin",
+  "description": "Elke ochtend om acht uur vijf minuten wielernieuws, voorgelezen als zakelijk nieuwsbulletin.",
+  "language": "nl",
+  "site_url": "https://wim1201.github.io/wielerbulletin/",
+  "engine": "piper",
+  "piper": {
+    "voice": "nl_NL-ronnie-medium",
+    "tempo": 1.1,
+    "sentence_pause": 0.4,
+    "paragraph_pause": 0.4,
+    "chapter_pause": 0.8
+  },
+  "elevenlabs": {
+    "model": "eleven_v4",
+    "voice_id_secret": "ELEVENLABS_VOICE_ID"
+  }
+}

@@ -12,7 +12,7 @@ in audio\proef\ (en een kopie in iCloud Drive\Podcasts, als die map bestaat).
 Stemmen die al in %USERPROFILE%\week-in-commentaren\voices staan worden daar gelezen; andere
 worden gedownload naar voices\ in deze map (ongeveer 60 MB per stem). Een stem die niet bestaat
 wordt overgeslagen. De stem van de pijplijn verandert hier niet door: die staat in
-.github\workflows\publish.yml (PIPER_VOICE).
+podcast.json ("engine" en "piper" > "voice").
 """
 from __future__ import annotations
 

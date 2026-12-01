@@ -1,5 +1,8 @@
-# Renders new episode scripts with Piper (free offline voice, no accounts or secrets)
-# and publishes app + audio to GitHub Pages.
+# Renders new episode scripts to speech and publishes app + audio to GitHub Pages.
+# Which voice: "engine" in podcast.json.
+#   "piper"       free offline voice, runs here in the Action; no accounts or secrets.
+#   "elevenlabs"  ElevenLabs; needs the secrets ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID.
+#                 If one is missing the run fails; it never falls back to Piper.
 # Audio lives on the orphan branch "audio" (force-pushed, last 14 days only),
 # so the repository does not grow by a few MB every day.
 name: Publiceer Wielerbulletin
@@ -7,7 +10,7 @@ name: Publiceer Wielerbulletin
 on:
   push:
     branches: [main]
-    paths: ["episodes/**", "app/**", "scripts/**", ".github/workflows/**"]
+    paths: ["episodes/**", "app/**", "scripts/**", "podcast.json", ".github/workflows/**"]
   workflow_dispatch:
   # called by write.yml after it committed a new script (a push made with
   # GITHUB_TOKEN does not trigger this workflow by itself)
@@ -23,9 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The one place to change the voice (<language>-<name>-<quality>, see
-  # https://huggingface.co/rhasspy/piper-voices).
-  PIPER_VOICE: nl_NL-ronnie-medium
+  PYTHONUTF8: "1"   # all text as UTF-8 (names such as Pogačar and Tábor)
 
 jobs:
   build:
@@ -82,32 +83,49 @@ jobs:
       - name: Installeer Python-pakketten
         run: pip install -q -r scripts/requirements.txt
 
+      # The voice choice lives in podcast.json: "engine" and, for Piper, "piper" > "voice"
+      # (<language>-<name>-<quality>, see https://huggingface.co/rhasspy/piper-voices).
+      - name: Lees stemkeuze uit podcast.json
+        id: stem
+        run: |
+          python scripts/build_episodes.py --show-engine > "$RUNNER_TEMP/stemkeuze.txt"
+          cat "$RUNNER_TEMP/stemkeuze.txt"
+          cat "$RUNNER_TEMP/stemkeuze.txt" >> "$GITHUB_OUTPUT"
+
       # The Piper voice (about 60 MB) is downloaded from Hugging Face once and then
       # kept in the Actions cache, so the daily run does not depend on that site.
       - name: Piper-stem uit cache
+        if: steps.stem.outputs.engine == 'piper'
         uses: actions/cache@v4
         with:
           path: voices
-          key: piper-voice-${{ env.PIPER_VOICE }}
+          key: piper-voice-${{ steps.stem.outputs.voice }}
 
       # Download the voice now if the cache did not have it, so a problem with the
       # voice shows up on the day it is changed and not at the next morning's bulletin.
       - name: Piper-stem klaarzetten
+        if: steps.stem.outputs.engine == 'piper'
+        env:
+          PIPER_VOICE: ${{ steps.stem.outputs.voice }}
         run: |
           python -c "import os, sys; sys.path.insert(0, 'scripts'); from maak_audio_lokaal import stem_bestand; print(stem_bestand(os.environ['PIPER_VOICE'], 'voices'))"
 
-      - name: Maak audio met Piper
+      # With "piper" this step gets no keys at all; only with "elevenlabs" the two secrets.
+      # build_episodes.py stops with an error if "elevenlabs" is chosen and a secret is missing.
+      - name: Maak audio (${{ steps.stem.outputs.engine }})
         env:
+          ELEVENLABS_API_KEY: ${{ steps.stem.outputs.engine == 'elevenlabs' && secrets.ELEVENLABS_API_KEY || '' }}
+          ELEVENLABS_VOICE_ID: ${{ steps.stem.outputs.engine == 'elevenlabs' && secrets.ELEVENLABS_VOICE_ID || '' }}
           TZ: Europe/Amsterdam
-          PYTHONUTF8: "1"
         run: python scripts/build_episodes.py --episodes episodes --store store --voices voices
 
       - name: Bewaar audio-opslag
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          cp store/new_episodes.txt new_episodes.txt
           cd store
-          rm -rf .git
+          rm -rf .git new_episodes.txt
           git init -q -b audio
           git config user.name "wielerbulletin-bot"
           git config user.email "wielerbulletin-bot@users.noreply.github.com"
@@ -130,3 +148,23 @@ jobs:
           path: _site
       - id: deploy
         uses: actions/deploy-pages@v4
+
+      # Notification to the phone via ntfy.sh once the bulletin is in the app. Only if the
+      # secret NTFY_TOPIC exists, and only when an episode was rendered in this run or the
+      # run was started by hand (so a push that only changes the app or a script stays quiet).
+      # Tap the notification to open the app.
+      - name: Stuur melding
+        if: success()
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          SITE: ${{ steps.deploy.outputs.page_url }}
+          HANDMATIG: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          [ -n "$NTFY_TOPIC" ] || { echo "Geen NTFY_TOPIC ingesteld, geen melding."; exit 0; }
+          if [ ! -s new_episodes.txt ] && [ "$HANDMATIG" != "true" ]; then
+            echo "Geen nieuwe aflevering, geen melding."; exit 0
+          fi
+          title=$(python3 -c "import json; f = json.load(open('store/feed.json', encoding='utf-8'))['episodes']; n = set(open('new_episodes.txt', encoding='utf-8').read().split()); print(' / '.join([e['title'] for e in f if e['id'] in n] or [f[0]['title']]))" 2>/dev/null || echo "Nieuwe aflevering")
+          curl -sS --fail --retry 3 -H "Title: Het Wielerbulletin staat in de app" -H "Tags: headphones" \
+            -H "Click: ${SITE}" -d "$title" "https://ntfy.sh/${NTFY_TOPIC}" >/dev/null \
+            && echo "Melding verstuurd." || echo "::warning::De melding via ntfy is niet verstuurd"
