@@ -1,102 +1,129 @@
 # Wielerbulletin
 
-Elke ochtend om acht uur vijf minuten wielernieuws, voorgelezen als zakelijk nieuwsbulletin. Een PWA in geel en zwart die je via Safari op je iPhone-beginscherm zet.
+Elke ochtend om acht uur vijf minuten wielernieuws, voorgelezen als zakelijk nieuwsbulletin. Een PWA in geel en zwart die je via Safari op je iPhone-beginscherm zet: <https://wim1201.github.io/wielerbulletin/>.
 
-## Huidige opzet (sinds 28 november 2026): alles op de pc
+## Huidige opzet (sinds 1 december 2026)
 
-Geen GitHub en geen ElevenLabs. Audio met de gratis computerstem Piper (Nathalie, `nl_BE-nathalie-medium`),
-meldingen via ntfy (onderwerp in `.ntfy_topic`, hetzelfde als bij De week in commentaren). De stemmen komen
-uit `C:\Users\Wim\week-in-commentaren\voices`. Claude draait op het Claude-abonnement (geen API-sleutel).
-
-| Wanneer | Taakplanner-taak → script | Wat |
-|---|---|---|
-| zaterdag 07:00 | "Wielerbulletin van de week" → `scripts\zaterdag.bat` | `weekinfo.py` zet `logs\opdracht.md` klaar, `claude -p` schrijft `week\<zaterdag>.md` (opdracht: `prompts\weekbulletin.md`), `maak_audio_lokaal.py` controleert het en maakt `audio\week-<zaterdag>.mp3` plus `-telefoon.mp3`, zet de mp3 als "Wielerbulletin van de week <datum>.mp3" in iCloud Drive\Podcasts en stuurt een melding. Bij een fout: ntfy-melding "run mislukt". |
-| elke 5 min, 07:30–09:00 | "Wielerbulletin push" → `scripts\push_episodes.bat` | `audio_nieuwe_afleveringen.py` maakt een mp3 van elk nieuw bestand in `episodes\` (jonger dan 36 uur, nog geen mp3, geen `.mislukt`) en stuurt een melding. Doet niets als er niets nieuws is. Geen git meer. |
-
-De dagelijkse scripts in `episodes\` komen van geplande Claude-taken buiten deze map.
-
-Logboeken: `logs\zaterdag.log` (kort), `logs\claude-<datum_tijd>.log` (uitvoer van Claude), `pc_push.log` (push-taak).
-Opnieuw proberen na een mislukte aflevering: verwijder `audio\<id>.mislukt`.
-
-Het weekbulletin heet `week-<datum>` (optie `--audio-naam` van `maak_audio_lokaal.py`), zodat het niet botst met
-de dagaflevering van dezelfde zaterdag (`audio\<datum>.mp3`, in iCloud "Wielerbulletin <datum>.mp3").
-
-Getest op 28-11-2026:
-- zaterdag-run handmatig gestart om 15:10: GESLAAGD (`week\2026-11-28.md`, mp3 nu `audio\week-2026-11-28.mp3`);
-- `zaterdag.bat` opnieuw (controlemodus): ziet `audio\week-2026-11-28.mp3` en doet niets;
-- `--audio-naam` met het weekbulletin: mp3 onder de nieuwe naam gemaakt;
-- `push_episodes.bat`: maakte `audio\2026-11-28.mp3` van `episodes\2026-11-28.md` en stuurde de melding; tweede run deed niets.
-
-Aanmelden van Claude in de geplande runs: gebruikersvariabele `CLAUDE_CODE_OAUTH_TOKEN` (token van het abonnement,
-gemaakt met `claude setup-token` op 29-11-2026, ongeveer een jaar geldig: vernieuwen vóór eind november 2027).
-Zonder deze variabele verliep de gewone aanmelding en mislukten de runs van 21-11 en 28-11 om 07:00 ("OAuth session expired").
-Vernieuwen: `claude setup-token`, token kopiëren, dan `powershell -ExecutionPolicy Bypass -File scripts\token_opslaan.ps1`
-(weigert alles wat niet met `sk-ant-oat01-` begint). Per ongeluk als opdracht geplakt? Dan `scripts\token_uit_geschiedenis.ps1`:
-zet het token uit de PowerShell-geschiedenis in de variabele en wist het daar. Getest op 29-11-2026: `claude -p` werkt met het token.
-
-Taken (opnieuw) registreren, in de Opdrachtprompt:
-`schtasks /Create /TN "Wielerbulletin van de week" /XML "C:\Users\Wim\Documents\Wielerbulletin\scripts\taakplanner-zaterdag.xml" /F`
-(de push-taak: zie "Pc-push instellen" hieronder). Proef: `schtasks /Run /TN "<naam>"` en daarna het logboek bekijken.
-
-## Hoe het werkt (oorspronkelijke opzet, dagelijks; niet meer in gebruik)
+De dagelijkse aflevering loopt weer via GitHub, zoals vóór 28-11-2026, met één verschil: de audio wordt in de
+GitHub Action gemaakt met de gratis computerstem **Piper** in plaats van ElevenLabs. Er zijn geen accounts,
+sleutels of secrets meer nodig voor de audio, en het kost niets.
 
 | Tijd | Wie | Wat |
 |---|---|---|
-| 07:45 (vrijdag ook 07:25) | Geplande Claude-taken | Zoeken het nieuws, schrijven `episodes/<datum>.md` (en op vrijdag `<datum>-vrijdagspecial.md`) en zetten het bestand in de map op Wims pc (`C:\Users\Wim\Documents\Wielerbulletin`, "Werk in een map"). Pc moet aanstaan met de Claude-app open. |
-| 07:30–09:00, elke 5 min | Windows Taakplanner → `scripts/push_episodes.bat` | (Tot 28-11-2026) commit en pusht nieuwe bestanden in `episodes/`. Logboek: `pc_push.log`. |
-| reserve | GitHub Action `write.yml` | Schrijft hetzelfde via de Anthropic API. Schema staat uit; alleen handmatig te starten (vereist secret `ANTHROPIC_API_KEY`). |
-| ± 07:50 | `publish.yml` (bij elke push, of aangeroepen door `write.yml`) | Spreekt elk hoofdstuk in met ElevenLabs (`eleven_v4`), voegt samen, berekent hoofdstuktijden en golfvorm, schrijft `feed.json` en publiceert naar GitHub Pages |
-| 08:00 | De app | Haalt `feed.json` op en zet het nieuwe bulletin klaar |
+| 07:45 (vrijdag ook 07:25) | Geplande Claude-taken | Zoeken het nieuws, schrijven `episodes\<datum>.md` (en op vrijdag `<datum>-vrijdagspecial.md`) in de map op Wims pc (`C:\Users\Wim\Documents\Wielerbulletin`). De pc moet aanstaan met de Claude-app open. |
+| 07:30–09:00, elke 5 min | Taakplanner-taak "Wielerbulletin push" → `scripts\push_episodes.bat` | Commit nieuwe of gewijzigde bestanden in `episodes\` ("Aflevering via pc") en pusht ze naar `main`. Doet niets als er niets nieuws is. Maakt zelf geen audio. Logboek: `pc_push.log`. |
+| direct na de push | GitHub Action `publish.yml` | Leest elk hoofdstuk voor met Piper, voegt samen, berekent hoofdstuktijden en golfvorm, schrijft `feed.json`, bewaart de audio op de branch `audio` en publiceert naar GitHub Pages. Duurt een paar minuten. |
+| 08:00 | De app | Haalt `feed.json` op en zet het nieuwe bulletin klaar. |
+| zaterdag 07:00 | Taakplanner-taak "Wielerbulletin van de week" → `scripts\zaterdag.bat` | Het weekbulletin. Blijft helemaal op de pc, zie verderop. |
+| reserve | GitHub Action `write.yml` | Schrijft het dagelijkse script via de Anthropic API. Schema staat uit; alleen handmatig te starten (vereist secret `ANTHROPIC_API_KEY`). |
 
-De ElevenLabs- en Anthropic-sleutels staan alleen als secret in GitHub.
+Belangrijk:
 
-GitHub start geplande runs soms 5 tot 20 minuten later dan de cron-tijd. In de wintertijd draait `write.yml` een uur eerder (06:35), omdat de cron-tijd in UTC staat.
+- **De map op de pc moet op de branch `main` staan.** `push_episodes.bat` pusht alleen vanaf `main`; staat de
+  map op een andere branch, dan doet het niets en schrijft het "NIET OP MAIN" in `pc_push.log`.
+- Zelf een script schrijven of corrigeren kan altijd: zet het bestand in `episodes\` en push (of wacht op de
+  push-taak). Een gewijzigd script wordt opnieuw ingesproken; een ongewijzigd script wordt overgeslagen.
+- De audio staat op de aparte branch `audio` (dagelijkse afleveringen 14 dagen, specials 56 dagen, telkens
+  overschreven), zodat de repository niet dagelijks megabytes groeit.
+- Voor de dagelijkse aflevering komt er **geen ntfy-melding en geen kopie in iCloud Drive** meer; je luistert
+  in de app. (Tussen 28-11 en 01-12-2026 maakte de pc zelf een mp3 met melding; dat is gestopt.
+  `scripts\audio_nieuwe_afleveringen.py` uit die periode wordt niet meer gebruikt.)
+- Mislukt de run, dan stuurt GitHub een e-mail. De runs staan onder Actions → *Publiceer Wielerbulletin*.
 
-Zelf een script schrijven of corrigeren kan altijd: zet het bestand in `episodes/` en push. Bestaat het bestand van vandaag al, dan slaat `write.yml` het over. De audio staat op de aparte branch `audio` (alleen de laatste 14 dagen, telkens overschreven), zodat de repository niet dagelijks megabytes groeit.
+### De stem
 
-## Eenmalig instellen
+De stem staat op één plek: `PIPER_VOICE` bovenaan `.github/workflows/publish.yml` (nu `nl_BE-nathalie-medium`,
+Vlaamse vrouwenstem). De naam is `<taal>-<naam>-<kwaliteit>` uit <https://huggingface.co/rhasspy/piper-voices>.
+De Action downloadt de stem één keer (ongeveer 60 MB) en bewaart hem in de Actions-cache.
+Tempo en pauzes staan in `scripts/build_episodes.py`: `PIPER_TEMPO` (1.08, hoger is rustiger),
+`PARAGRAPH_PAUSE` (0,35 s tussen alinea's) en `PAUSE_SECONDS` (0,8 s tussen hoofdstukken).
 
-1. **Repository aanmaken** op GitHub: `Wim1201/wielerbulletin`. Publiek is het eenvoudigst (GitHub Pages is gratis voor publieke repo's; voor een privé-repo met Pages heb je GitHub Pro nodig).
-2. **Bestanden pushen** (Git Bash):
-   ```bash
-   cd ~/wielerbulletin
-   git init -b main
-   git add README.md app scripts episodes .github .gitignore docs/wielerbulletin_verslag_opzet_09-10-2026.md
-   git status --short | grep -E "^A"
-   git commit -m "Wielerbulletin: app, pijplijn en eerste aflevering"
-   git remote add origin https://github.com/Wim1201/wielerbulletin.git
-   git push -u origin main
-   ```
-3. **Secrets** in GitHub → Settings → Secrets and variables → Actions → *New repository secret*:
-   - `ELEVENLABS_API_KEY` — je API-sleutel van elevenlabs.io (Profile → API keys). Geef de sleutel minimaal *Text to Speech*-rechten.
-   - `ELEVENLABS_VOICE_ID` — het id van een Nederlandse stem (Voices → stem kiezen → *Copy voice ID*). Kies een rustige, zakelijke nieuwslezersstem.
-   - Optioneel als *variable* (niet secret): `ELEVENLABS_MODEL`, standaard `eleven_v4`.
-4. **Pages aanzetten**: Settings → Pages → *Build and deployment* → Source: **GitHub Actions**.
-5. **Eerste run**: Actions → *Publiceer Wielerbulletin* → *Run workflow*. Na een paar minuten staat de app op `https://wim1201.github.io/wielerbulletin/`.
-6. **Op de iPhone**: open die link in Safari → Deel-knop → *Zet op beginscherm*.
-7. **Claude-toegang tot de repo**: de geplande taak moet kunnen pushen. Controleer dat de Claude GitHub-app toegang heeft tot `wielerbulletin` (claude.ai → Instellingen → Connectors → GitHub). De taak meldt het als dat niet lukt.
+Een andere stem geldt alleen voor nieuwe of gewijzigde afleveringen; wat al is ingesproken blijft zoals het is.
 
-## Pc-push instellen (eenmalig)
+Proefopnamen om stemmen te vergelijken (eerste twee alinea's van een aflevering, tempo 1.1, 0,4 s stilte
+tussen zinnen) staan in `audio\proef\` en zijn gemaakt met:
 
-Open de **Opdrachtprompt** (niet Git Bash) en voer uit:
+```
+python scripts\proef_stemmen.py 2026-12-01
+```
+
+### Tekens als č, á en é
+
+Alle tekst wordt als UTF-8 gelezen en weggeschreven (`feed.json`, de hoofdstukgegevens, de uitvoer in het
+logboek), zodat namen als Pogačar en Tábor goed blijven. In `push_episodes.bat` staat daarom
+`set PYTHONIOENCODING=utf-8`, in `publish.yml` `PYTHONUTF8: "1"`.
+
+## Het weekbulletin op zaterdag (op de pc, ongewijzigd)
+
+Geen GitHub. `scripts\zaterdag.bat` (Taakplanner, zaterdag 07:00): `weekinfo.py` zet `logs\opdracht.md` klaar,
+`claude -p` schrijft `week\<zaterdag>.md` (opdracht: `prompts\weekbulletin.md`), `maak_audio_lokaal.py`
+controleert het en maakt op de pc met Piper `audio\week-<zaterdag>.mp3` plus `-telefoon.mp3`, zet de mp3 als
+"Wielerbulletin van de week <datum>.mp3" in iCloud Drive\Podcasts en stuurt een melding via ntfy (onderwerp in
+`.ntfy_topic`, hetzelfde als bij De week in commentaren). Bij een fout: ntfy-melding "run mislukt".
+De stemmen komen uit `C:\Users\Wim\week-in-commentaren\voices`. Claude draait op het Claude-abonnement
+(geen API-sleutel).
+
+Let op: het weekbulletin schrijft in `week\`, nooit in `episodes\`. Alles in `episodes\` gaat naar GitHub en
+komt in de app.
+
+Logboeken: `logs\zaterdag.log` (kort), `logs\claude-<datum_tijd>.log` (uitvoer van Claude).
+
+Het weekbulletin heet `week-<datum>` (optie `--audio-naam` van `maak_audio_lokaal.py`), zodat het niet botst
+met een dagaflevering van dezelfde zaterdag.
+
+Aanmelden van Claude in de geplande runs: gebruikersvariabele `CLAUDE_CODE_OAUTH_TOKEN` (token van het
+abonnement, gemaakt met `claude setup-token` op 29-11-2026, ongeveer een jaar geldig: vernieuwen vóór eind
+november 2027). Zonder deze variabele verliep de gewone aanmelding en mislukten de runs van 21-11 en 28-11 om
+07:00 ("OAuth session expired"). Vernieuwen: `claude setup-token`, token kopiëren, dan
+`powershell -ExecutionPolicy Bypass -File scripts\token_opslaan.ps1` (weigert alles wat niet met
+`sk-ant-oat01-` begint). Per ongeluk als opdracht geplakt? Dan `scripts\token_uit_geschiedenis.ps1`: zet het
+token uit de PowerShell-geschiedenis in de variabele en wist het daar.
+
+## Taakplanner (eenmalig instellen)
+
+Open de **Opdrachtprompt** (niet Git Bash).
+
+De push-taak (bestaat al en hoeft niet opnieuw; de taak roept nog steeds `push_episodes.bat` aan):
 
 ```
 schtasks /Create /TN "Wielerbulletin push" /TR "C:\Users\Wim\Documents\Wielerbulletin\scripts\push_episodes.bat" /SC DAILY /ST 07:30 /RI 5 /DU 01:30 /F
 ```
 
-Testen: `schtasks /Run /TN "Wielerbulletin push"` en daarna `pc_push.log` bekijken (staat er niets nieuws, dan blijft het logboek leeg).
-De secties hieronder (kosten, ElevenLabs) horen bij de oorspronkelijke opzet.
+Het weekbulletin:
+
+```
+schtasks /Create /TN "Wielerbulletin van de week" /XML "C:\Users\Wim\Documents\Wielerbulletin\scripts\taakplanner-zaterdag.xml" /F
+```
+
+Proef: `schtasks /Run /TN "<naam>"` en daarna het logboek bekijken (staat er niets nieuws in `episodes\`, dan
+blijft `pc_push.log` leeg).
+
+## GitHub (eenmalig instellen)
+
+1. **Repository**: `Wim1201/wielerbulletin`, publiek (GitHub Pages is gratis voor publieke repo's).
+2. **Pages**: Settings → Pages → *Build and deployment* → Source: **GitHub Actions**.
+3. **Secrets**: voor de audio zijn er geen meer nodig. `ELEVENLABS_API_KEY` en `ELEVENLABS_VOICE_ID` (en de
+   variable `ELEVENLABS_MODEL`) worden niet meer gebruikt en mogen weg: Settings → Secrets and variables →
+   Actions. Alleen `ANTHROPIC_API_KEY` is nog nodig, en alleen als je `write.yml` wilt gebruiken.
+4. **Handmatig publiceren**: Actions → *Publiceer Wielerbulletin* → *Run workflow*.
+5. **Op de iPhone**: open de link bovenaan in Safari → Deel-knop → *Zet op beginscherm*.
+
+GitHub start geplande runs soms 5 tot 20 minuten later dan de cron-tijd; dat geldt alleen voor `write.yml`
+(schema staat uit). `publish.yml` start direct bij een push.
 
 ## Kosten
 
-Vijf minuten is ongeveer 4.000–4.500 tekens per dag, dus zo'n 130.000 tekens per maand. Controleer het tegoed van je ElevenLabs-abonnement; v4 verbruikt credits per teken.
+Geen. Piper draait in de GitHub Action (gratis voor publieke repo's) en heeft geen tegoed of abonnement.
 
-## Lokaal testen zonder ElevenLabs
+## Lokaal testen
 
 ```bash
 pip install -r scripts/requirements.txt   # plus ffmpeg
-python scripts/build_episodes.py --episodes episodes --store store --fake-tts
+python scripts/build_episodes.py --episodes episodes --store store --voices "%USERPROFILE%\week-in-commentaren\voices"
+python scripts/build_episodes.py --episodes episodes --store store --fake-tts   # zonder Piper: alleen een toon
 ```
+
+Het resultaat staat in `store\` (staat in `.gitignore`): `store\audio\<id>.mp3`, `<id>.json` en `store\feed.json`.
 
 ## Bestanden
 
@@ -104,8 +131,19 @@ python scripts/build_episodes.py --episodes episodes --store store --fake-tts
 |---|---|
 | `app/` | De PWA: `index.html`, `app.css`, `app.js`, `sw.js`, manifest en iconen |
 | `episodes/` | Eén script per dag (`<datum>.md`) plus op vrijdag de special (`<datum>-vrijdagspecial.md`); `## `-koppen worden hoofdstukken, `### `-koppen subhoofdstukken |
-| `scripts/build_episodes.py` | Tekst → audio → `feed.json` |
-| `scripts/write_episode.py` | Nieuws zoeken en script schrijven via de Anthropic API; controleert het formaat en probeert één keer opnieuw |
-| `prompts/` | De opdracht voor het dagelijkse bulletin en de vrijdagspecial; hier pas je inhoud en bronnen aan |
-| `.github/workflows/write.yml` | Schrijft elke ochtend het script en roept daarna `publish.yml` aan; handmatig te starten met keuze dagelijks, vrijdagspecial, beide of test |
-| `.github/workflows/publish.yml` | Bouwt en publiceert bij elke push |
+| `scripts/build_episodes.py` | Tekst → audio (Piper) → `feed.json`; draait in `publish.yml` |
+| `scripts/maak_audio_lokaal.py` | Piper op de pc voor het weekbulletin; de Piper-code (stem laden en downloaden, voorlezen) wordt ook door `build_episodes.py` en `proef_stemmen.py` gebruikt |
+| `scripts/proef_stemmen.py` | Maakt proefopnamen met verschillende Piper-stemmen in `audio\proef\` |
+| `scripts/push_episodes.bat` | Commit en pusht nieuwe afleveringen (Taakplanner) |
+| `scripts/zaterdag.bat` | Het weekbulletin op zaterdag (Taakplanner) |
+| `scripts/write_episode.py` | Nieuws zoeken en script schrijven via de Anthropic API (reserve); controleert het formaat en probeert één keer opnieuw |
+| `prompts/` | De opdrachten voor het dagelijkse bulletin, de vrijdagspecial en het weekbulletin; hier pas je inhoud en bronnen aan |
+| `.github/workflows/publish.yml` | Maakt de audio en publiceert bij elke push naar `main` (in `episodes/`, `app/`, `scripts/` of de workflows) |
+| `.github/workflows/write.yml` | Reserve: schrijft het script en roept daarna `publish.yml` aan; alleen handmatig |
+
+## Geschiedenis
+
+- 09-10-2026: eerste opzet, audio met ElevenLabs in `publish.yml` (zie `docs\wielerbulletin_verslag_opzet_09-10-2026.md`).
+- 28-11-2026: alles naar de pc, audio met Piper, melding via ntfy; geen push naar GitHub meer.
+- 01-12-2026: terug naar GitHub en de app; audio met Piper in de Action. De afleveringen van 29-11, 30-11 en
+  01-12 zijn alsnog gepusht.

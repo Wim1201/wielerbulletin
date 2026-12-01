@@ -10,7 +10,7 @@ rem     (scripts\maak_audio_lokaal.py -> audio\week-<datum>.mp3), stem Nathalie
 rem     (week- ervoor, zodat het niet botst met de dagaflevering audio\<datum>.mp3)
 rem  4. zet de mp3 in iCloud Drive\Podcasts en stuurt een melding via ntfy (.ntfy_topic)
 rem
-rem  Geen GitHub en geen ElevenLabs. Logboek: logs\zaterdag.log en logs\claude-<datum>.log
+rem  Staat los van GitHub (het weekbulletin blijft op de pc). Logboek: logs\zaterdag.log en logs\claude-<datum>.log
 rem ============================================================================
 setlocal EnableDelayedExpansion
 cd /d "%~dp0.."
