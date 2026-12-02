@@ -5,14 +5,19 @@ Elke ochtend om acht uur vijf minuten wielernieuws, voorgelezen als zakelijk nie
 ## Huidige opzet (sinds 1 december 2026)
 
 De dagelijkse aflevering loopt weer via GitHub, zoals vóór 28-11-2026, met één verschil: de audio wordt in de
-GitHub Action gemaakt met de gratis computerstem **Piper** in plaats van ElevenLabs. Er zijn geen accounts,
-sleutels of secrets meer nodig voor de audio, en het kost niets.
+GitHub Action gemaakt met de gratis computerstem **Piper** (Ronnie) in plaats van ElevenLabs. Voor de
+dagelijkse aflevering zijn geen accounts, sleutels of secrets nodig, en het kost niets.
+
+De **vrijdagspecial** (`*-vrijdagspecial.md`, `kind: special`) wordt vanaf vrijdag 4 december 2026 ingesproken
+met de eigen gekloonde ElevenLabs-stem "Wim". Dat kost tegoed bij ElevenLabs (ongeveer 4.500 tot 5.000 tekens
+per special) en vereist het secret `ELEVENLABS_API_KEY`. Is het tegoed te laag, dan valt de special terug op
+Piper en krijg je een melding (zie *Stemkeuze*).
 
 | Tijd | Wie | Wat |
 |---|---|---|
 | 07:45 (vrijdag ook 07:25) | Geplande Claude-taken | Zoeken het nieuws, schrijven `episodes\<datum>.md` (en op vrijdag `<datum>-vrijdagspecial.md`) in de map op Wims pc (`C:\Users\Wim\Documents\Wielerbulletin`). De pc moet aanstaan met de Claude-app open. |
 | 07:30–09:00, elke 5 min | Taakplanner-taak "Wielerbulletin push" → `scripts\push_episodes.bat` | Commit nieuwe of gewijzigde bestanden in `episodes\` ("Aflevering via pc") en pusht ze naar `main`. Doet niets als er niets nieuws is. Maakt zelf geen audio. Logboek: `pc_push.log`. |
-| direct na de push | GitHub Action `publish.yml` | Leest elk hoofdstuk voor met de stem uit `podcast.json` (nu Piper), voegt samen, berekent hoofdstuktijden en golfvorm, schrijft `feed.json`, bewaart de audio op de branch `audio`, publiceert naar GitHub Pages en stuurt een ntfy-melding. Duurt een paar minuten. |
+| direct na de push | GitHub Action `publish.yml` | Leest elk hoofdstuk voor met de stem uit `podcast.json` (dagelijks: Piper; special: ElevenLabs, stem "Wim"), voegt samen, berekent hoofdstuktijden en golfvorm, schrijft `feed.json`, bewaart de audio op de branch `audio`, publiceert naar GitHub Pages en stuurt een ntfy-melding. Duurt een paar minuten. |
 | 08:00 | De app | Haalt `feed.json` op en zet het nieuwe bulletin klaar. |
 | zaterdag 07:00 | Taakplanner-taak "Wielerbulletin van de week" → `scripts\zaterdag.bat` | Het weekbulletin. Blijft helemaal op de pc, zie verderop. |
 | reserve | GitHub Action `write.yml` | Schrijft het dagelijkse script via de Anthropic API. Schema staat uit; alleen handmatig te starten (vereist secret `ANTHROPIC_API_KEY`). |
@@ -35,17 +40,45 @@ Belangrijk:
   `scripts\audio_nieuwe_afleveringen.py` uit die periode wordt niet meer gebruikt.)
 - Mislukt de run, dan stuurt GitHub een e-mail. De runs staan onder Actions → *Publiceer Wielerbulletin*.
 
-### Stem wisselen
+### Stemkeuze
 
-De stem kies je met één regel in `podcast.json` in de hoofdmap (dezelfde opzet als bij De week in commentaren):
+De stem staat in `podcast.json` in de hoofdmap (dezelfde opzet als bij De week in commentaren), nu per soort
+aflevering:
 
+```json
+"engine": "piper",
+"engine_per_kind": { "special": "elevenlabs" },
+"piper": { "voice": "nl_NL-ronnie-medium", "tempo": 1.1, "sentence_pause": 0.4, "paragraph_pause": 0.4, "chapter_pause": 0.8 },
+"elevenlabs": {
+  "model": "eleven_v4",
+  "voice_settings": { "stability": 0.5, "similarity_boost": 0.9 },
+  "voices": { "A": { "name": "Wim", "id": "FtCf7mUsqtdPve1GUmYE" } },
+  "credit_margin": 5000,
+  "from_date": "2026-12-04"
+}
 ```
-"engine": "piper"         gratis computerstem, draait in de Action; geen secrets nodig
-"engine": "elevenlabs"    ElevenLabs; kost tegoed
-```
 
-Pas die regel aan en push `podcast.json` naar `main`. **Het geldt alleen voor nieuwe of gewijzigde
-afleveringen**; wat al is ingesproken blijft zoals het is.
+- `engine` is de standaard (`"piper"` of `"elevenlabs"`). `engine_per_kind` is de uitzondering per soort
+  aflevering: de soort is `kind` in de kop van het script (`special` bij de vrijdagspecial; zonder `kind` is
+  het `dagelijks`). Alles op Piper: haal de regel `"special": "elevenlabs"` weg. Alles op ElevenLabs:
+  `"engine": "elevenlabs"`.
+- Pas `podcast.json` aan en push naar `main`. **Het geldt alleen voor nieuwe of gewijzigde afleveringen**; wat
+  al is ingesproken blijft zoals het is.
+- `from_date`: ElevenLabs geldt alleen voor afleveringen met een datum vanaf die dag. Een oudere special die je
+  nog corrigeert, wordt dus met Piper opnieuw ingesproken en kost geen tegoed.
+
+**Veiligheid bij ElevenLabs.** Vóór het inspreken vraagt `build_episodes.py` bij ElevenLabs op hoeveel tekens
+er deze maand nog over zijn (dat kost niets). Is dat minder dan het aantal tekens van de aflevering plus
+`credit_margin` (5.000), dan wordt de aflevering met Piper ingesproken en gewoon gepubliceerd, en krijg je de
+ntfy-melding "ElevenLabs-tegoed bijna op, special met Piper ingesproken" (met het tegoed en wat er nodig was).
+Hetzelfde gebeurt als het tegoed niet op te vragen is (sleutel ontbreekt of is ongeldig, ElevenLabs
+onbereikbaar); de melding noemt dan de reden. Zo'n aflevering blijft daarna de Piper-opname: hij wordt niet
+vanzelf opnieuw ingesproken als er weer tegoed is. Mislukt het inspreken zelf halverwege, dan mislukt de run
+zoals voorheen (e-mail van GitHub).
+
+Elke run zet bovendien het tegoed in het logboek van de stap "Maak audio" ("ElevenLabs-tegoed: nog … tekens
+deze maand"), ook als er niets wordt ingesproken. Kan de sleutel het tegoed niet opvragen, dan staat er een
+waarschuwing bij de run. Zelf controleren: Actions → *Publiceer Wielerbulletin* → *Run workflow*.
 
 - `"piper"`: de instellingen staan eronder in `podcast.json`: `voice` (`nl_NL-ronnie-medium`, Ronnie, sinds
   01-12-2026; de afleveringen tot en met 01-12-2026 zijn ingesproken met `nl_BE-nathalie-medium`), `tempo`
@@ -53,9 +86,24 @@ afleveringen**; wat al is ingesproken blijft zoals het is.
   en `chapter_pause` (0,8 s tussen hoofdstukken). Een andere Piper-stem: de naam is
   `<taal>-<naam>-<kwaliteit>` uit <https://huggingface.co/rhasspy/piper-voices>. De Action downloadt de stem
   één keer (ongeveer 60 MB) en bewaart hem in de Actions-cache.
-- `"elevenlabs"`: model `eleven_v4` (staat in `podcast.json`), de sleutel en de stem komen uit de secrets
-  `ELEVENLABS_API_KEY` en `ELEVENLABS_VOICE_ID`. Ontbreekt er een, dan stopt de run met een foutmelding en
-  wordt er niets gepubliceerd; hij valt niet stilletjes terug op Piper.
+- `"elevenlabs"`: stem (naam en `id`), `model` en `voice_settings` staan in `podcast.json` en gaan met elk
+  verzoek mee; wat niet in `voice_settings` staat, blijft de standaard van ElevenLabs. Elk hoofdstuk gaat als
+  één verzoek (bij meer dan 2.400 tekens in stukken) naar `text-to-speech`, het enige eindpunt dat naast
+  `stability` ook `similarity_boost` aanneemt. Weigert dat eindpunt, dan probeert het script
+  `text-to-dialogue` (alleen `stability`) en staat er een waarschuwing bij de run. Alleen de sleutel is een
+  secret: `ELEVENLABS_API_KEY`. Het secret `ELEVENLABS_VOICE_ID` wordt niet meer gebruikt.
+
+Controleren zonder tegoed te gebruiken:
+
+```
+python scripts\build_episodes.py --dry-run
+python scripts\build_episodes.py --dry-run --credit 3000
+```
+
+`--dry-run` toont per nieuwe aflevering welke stem hij krijgt en, bij ElevenLabs, elk verzoek (adres met de
+stem, model, `voice_settings`, aantal tekens). Er wordt niets ingesproken, verstuurd of bewaard. Met
+`--credit N` doet het script alsof er nog N tekens tegoed zijn, zodat je de terugval naar Piper ziet. Zonder
+`--credit` en zonder sleutel op de pc slaat de droge run de tegoedcontrole over.
 
 Proefopnamen om stemmen te vergelijken (eerste twee alinea's van een aflevering, tempo 1.1, 0,4 s stilte
 tussen zinnen) staan in `audio\proef\` en zijn gemaakt met:
@@ -69,6 +117,36 @@ python scripts\proef_stemmen.py 2026-12-01
 Alle tekst wordt als UTF-8 gelezen en weggeschreven (`feed.json`, de hoofdstukgegevens, de uitvoer in het
 logboek), zodat namen als Pogačar en Tábor goed blijven. In `push_episodes.bat` staat daarom
 `set PYTHONIOENCODING=utf-8`, in `publish.yml` `PYTHONUTF8: "1"`.
+
+### Getest op 02-12-2026 (special naar de stem "Wim", tegoedcontrole)
+
+Alles op de pc, zonder tegoed te gebruiken; er is niets opnieuw ingesproken en niets naar GitHub gepusht.
+
+- `build_episodes.py --show-engine` (de stap waarmee de Action de stem leest) geeft `engine=piper`,
+  `voice=nl_NL-ronnie-medium`, `elevenlabs=true`, `kind_special=elevenlabs`, `elevenlabs_voice=Wim`,
+  `model=eleven_v4`, `stability=0.5` en `similarity_boost=0.9`.
+- Droog, met elke netwerkverbinding geblokkeerd, met een kopie van de audio-branch als opslag en twee
+  proefbestanden voor 4 december (`--dry-run --credit 40000 --today 2026-12-04`): de dagaflevering gaat naar
+  Piper (`nl_NL-ronnie-medium`), de special naar ElevenLabs: negen verzoeken (4.651 tekens), alle naar
+  `text-to-speech/FtCf7mUsqtdPve1GUmYE` met `"model_id": "eleven_v4"` en
+  `"voice_settings": {"stability": 0.5, "similarity_boost": 0.9}`. De negen bestaande afleveringen in het
+  venster zijn "up to date".
+- Terugval: met `--credit 6000` en `--credit 9650` gaat de special naar Piper met de melding
+  "ElevenLabs-tegoed bijna op, special met Piper ingesproken (nog 6.000 tekens, nodig 4.651 plus 5.000
+  reserve)"; met `--credit 9651` (precies genoeg) gaat hij naar ElevenLabs.
+- Volledige run met een nagemaakt ElevenLabs en ntfy (geen internet) en echte Piper: bij 40.000 tekens tegoed
+  vraagt het script eerst het tegoed op en stuurt dan negen spraakverzoeken met de stem "Wim" en de
+  instellingen hierboven; de dagaflevering wordt door Ronnie ingesproken (6:04). Bij 6.000 tekens gaat er
+  geen enkel spraakverzoek naar ElevenLabs, spreekt Ronnie de special in (5:44), staat hij in `feed.json` en
+  gaat de melding naar ntfy. Een tweede run op dezelfde opslag spreekt niets opnieuw in.
+- Zonder sleutel: de special gaat naar Piper met de melding "ElevenLabs-tegoed niet op te vragen (het secret
+  ELEVENLABS_API_KEY ontbreekt), special met Piper ingesproken".
+- Een gewijzigde special van vóór 4 december gaat naar Piper (`from_date`), niet naar ElevenLabs.
+- De huidige afleveringen met een kopie van de audio-branch: alle tien "up to date", geen enkel verzoek naar
+  ElevenLabs. De eerstvolgende push spreekt dus niets opnieuw in.
+- Nog niet in het echt gezien: een special met de stem "Wim" in de Action (eerste keer: vrijdag 4 december
+  2026), of de sleutel in het secret `ELEVENLABS_API_KEY` (van 09-10-2026) nog geldig is en het tegoed mag
+  opvragen, en de melding bij een echte terugval.
 
 ### Getest op 01-12-2026
 
@@ -140,10 +218,13 @@ blijft `pc_push.log` leeg).
 
 1. **Repository**: `Wim1201/wielerbulletin`, publiek (GitHub Pages is gratis voor publieke repo's).
 2. **Pages**: Settings → Pages → *Build and deployment* → Source: **GitHub Actions**.
-3. **Secrets** (Settings → Secrets and variables → Actions): `NTFY_TOPIC` voor de melding (staat erin sinds
-   01-12-2026). `ELEVENLABS_API_KEY` en `ELEVENLABS_VOICE_ID` zijn alleen nodig bij `"engine": "elevenlabs"`;
-   laat ze staan als je die mogelijkheid wilt houden. Met `"engine": "piper"` krijgt de Action ze niet te
-   zien. De variable `ELEVENLABS_MODEL` wordt niet meer gebruikt: het model staat in `podcast.json`.
+3. **Secrets** (Settings → Secrets and variables → Actions): `NTFY_TOPIC` voor de meldingen (staat erin sinds
+   01-12-2026) en `ELEVENLABS_API_KEY` voor de vrijdagspecial (staat erin sinds 09-10-2026). De sleutel moet
+   ook het tegoed mogen opvragen (bij een sleutel met beperkte rechten: leesrecht op *User*); anders gaat
+   elke special naar Piper, met een melding. Een nieuwe sleutel zetten: `gh secret set ELEVENLABS_API_KEY`
+   vanuit deze map (vraagt de sleutel, toont hem niet). De Action krijgt de sleutel alleen mee als
+   `podcast.json` ergens `"elevenlabs"` kiest. Het secret `ELEVENLABS_VOICE_ID` en de variable
+   `ELEVENLABS_MODEL` worden niet meer gebruikt: stem en model staan in `podcast.json`.
    `ANTHROPIC_API_KEY` is alleen nodig als je `write.yml` wilt gebruiken.
 4. **Handmatig publiceren**: Actions → *Publiceer Wielerbulletin* → *Run workflow*.
 5. **Op de iPhone**: open de link bovenaan in Safari → Deel-knop → *Zet op beginscherm*.
@@ -153,9 +234,11 @@ GitHub start geplande runs soms 5 tot 20 minuten later dan de cron-tijd; dat gel
 
 ## Kosten
 
-Geen, zolang `"engine": "piper"` in `podcast.json` staat: Piper draait in de GitHub Action (gratis voor
-publieke repo's) en heeft geen tegoed of abonnement. Met `"engine": "elevenlabs"` kost elke nieuwe aflevering
-ElevenLabs-tegoed.
+De dagelijkse aflevering kost niets: Piper draait in de GitHub Action (gratis voor publieke repo's) en heeft
+geen tegoed of abonnement. De vrijdagspecial kost ElevenLabs-tegoed: ongeveer 4.500 tot 5.000 tekens per
+special, dus rond 20.000 tot 25.000 per maand, naast de ongeveer 45.000 van De week in commentaren. Op
+02-12-2026 was er van de 110.153 tekens per maand nog 77.117 over. Door de tegoedcontrole gaat een special
+nooit over het tegoed heen: bij minder dan de aflevering plus 5.000 tekens wordt het Piper.
 
 ## Lokaal testen
 
@@ -163,7 +246,11 @@ ElevenLabs-tegoed.
 pip install -r scripts/requirements.txt   # plus ffmpeg
 python scripts/build_episodes.py --episodes episodes --store store --voices "%USERPROFILE%\week-in-commentaren\voices"
 python scripts/build_episodes.py --episodes episodes --store store --fake-tts   # zonder Piper: alleen een toon
+python scripts/build_episodes.py --dry-run                                      # toont de stemkeuze, maakt niets
 ```
+
+Let op: de eerste regel spreekt een nieuwe special echt in bij ElevenLabs als de sleutel in
+`ELEVENLABS_API_KEY` staat; zonder sleutel wordt het Piper.
 
 Het resultaat staat in `store\` (staat in `.gitignore`): `store\audio\<id>.mp3`, `<id>.json` en `store\feed.json`.
 
@@ -173,8 +260,8 @@ Het resultaat staat in `store\` (staat in `.gitignore`): `store\audio\<id>.mp3`,
 |---|---|
 | `app/` | De PWA: `index.html`, `app.css`, `app.js`, `sw.js`, manifest en iconen |
 | `episodes/` | Eén script per dag (`<datum>.md`) plus op vrijdag de special (`<datum>-vrijdagspecial.md`); `## `-koppen worden hoofdstukken, `### `-koppen subhoofdstukken |
-| `podcast.json` | Titel, beschrijving en de stemkeuze: `engine` plus de instellingen voor Piper en ElevenLabs |
-| `scripts/build_episodes.py` | Tekst → audio (stem uit `podcast.json`) → `feed.json`; draait in `publish.yml` |
+| `podcast.json` | Titel, beschrijving en de stemkeuze: `engine`, `engine_per_kind` plus de instellingen voor Piper en ElevenLabs |
+| `scripts/build_episodes.py` | Tekst → audio (stem per soort aflevering uit `podcast.json`, met tegoedcontrole voor ElevenLabs) → `feed.json`; draait in `publish.yml` |
 | `scripts/maak_audio_lokaal.py` | Piper op de pc voor het weekbulletin; de Piper-code (stem laden en downloaden, voorlezen) wordt ook door `build_episodes.py` en `proef_stemmen.py` gebruikt |
 | `scripts/proef_stemmen.py` | Maakt proefopnamen met verschillende Piper-stemmen in `audio\proef\` |
 | `scripts/push_episodes.bat` | Commit en pusht nieuwe afleveringen (Taakplanner) |
@@ -192,3 +279,8 @@ Het resultaat staat in `store\` (staat in `.gitignore`): `store\audio\<id>.mp3`,
   01-12 zijn alsnog gepusht.
 - 01-12-2026: podcaststandaard zoals De week in commentaren: stemkeuze in `podcast.json` (`engine`), de
   ElevenLabs-route terug als keuze, ntfy-melding aan het eind van de run.
+- 02-12-2026: stemkeuze per soort aflevering (`engine_per_kind`): de vrijdagspecial gaat vanaf 4 december naar
+  de eigen ElevenLabs-stem "Wim" (`eleven_v4`, stability 0,5, similarity_boost 0,9; de stem staat in
+  `podcast.json` in plaats van in een secret), de dagelijkse aflevering blijft op Piper. Tegoedcontrole vóór
+  het inspreken, met terugval naar Piper en een ntfy-melding. `build_episodes.py` kreeg `--dry-run` en
+  `--credit`.

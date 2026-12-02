@@ -1,8 +1,11 @@
 # Renders new episode scripts to speech and publishes app + audio to GitHub Pages.
-# Which voice: "engine" in podcast.json.
+# Which voice: "engine" in podcast.json is the default, "engine_per_kind" the exception per
+# kind of episode (now: the Friday special, kind "special", goes to ElevenLabs).
 #   "piper"       free offline voice, runs here in the Action; no accounts or secrets.
-#   "elevenlabs"  ElevenLabs; needs the secrets ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID.
-#                 If one is missing the run fails; it never falls back to Piper.
+#   "elevenlabs"  ElevenLabs; needs the secret ELEVENLABS_API_KEY. Voice, model and
+#                 voice_settings are in podcast.json. Before rendering, build_episodes.py asks
+#                 how many characters are left this month; too few (episode + 5000) or unknown
+#                 means: render with Piper, publish as usual, and send a ntfy notification.
 # Audio lives on the orphan branch "audio" (force-pushed, last 14 days only),
 # so the repository does not grow by a few MB every day.
 name: Publiceer Wielerbulletin
@@ -83,8 +86,9 @@ jobs:
       - name: Installeer Python-pakketten
         run: pip install -q -r scripts/requirements.txt
 
-      # The voice choice lives in podcast.json: "engine" and, for Piper, "piper" > "voice"
-      # (<language>-<name>-<quality>, see https://huggingface.co/rhasspy/piper-voices).
+      # The voice choice lives in podcast.json: "engine", "engine_per_kind" and, for Piper,
+      # "piper" > "voice" (<language>-<name>-<quality>, see https://huggingface.co/rhasspy/piper-voices).
+      # Outputs: engine (default), voice (Piper voice), elevenlabs (true if any kind uses it).
       - name: Lees stemkeuze uit podcast.json
         id: stem
         run: |
@@ -94,8 +98,8 @@ jobs:
 
       # The Piper voice (about 60 MB) is downloaded from Hugging Face once and then
       # kept in the Actions cache, so the daily run does not depend on that site.
+      # Always needed: Piper is the default voice and the fallback for ElevenLabs.
       - name: Piper-stem uit cache
-        if: steps.stem.outputs.engine == 'piper'
         uses: actions/cache@v4
         with:
           path: voices
@@ -104,18 +108,18 @@ jobs:
       # Download the voice now if the cache did not have it, so a problem with the
       # voice shows up on the day it is changed and not at the next morning's bulletin.
       - name: Piper-stem klaarzetten
-        if: steps.stem.outputs.engine == 'piper'
         env:
           PIPER_VOICE: ${{ steps.stem.outputs.voice }}
         run: |
           python -c "import os, sys; sys.path.insert(0, 'scripts'); from maak_audio_lokaal import stem_bestand; print(stem_bestand(os.environ['PIPER_VOICE'], 'voices'))"
 
-      # With "piper" this step gets no keys at all; only with "elevenlabs" the two secrets.
-      # build_episodes.py stops with an error if "elevenlabs" is chosen and a secret is missing.
-      - name: Maak audio (${{ steps.stem.outputs.engine }})
+      # The ElevenLabs key is only passed if podcast.json uses "elevenlabs" somewhere. The key is
+      # used for an episode that really goes to ElevenLabs: first the (free) credit check, then
+      # the audio. NTFY_TOPIC is for the notification when such an episode falls back to Piper.
+      - name: Maak audio
         env:
-          ELEVENLABS_API_KEY: ${{ steps.stem.outputs.engine == 'elevenlabs' && secrets.ELEVENLABS_API_KEY || '' }}
-          ELEVENLABS_VOICE_ID: ${{ steps.stem.outputs.engine == 'elevenlabs' && secrets.ELEVENLABS_VOICE_ID || '' }}
+          ELEVENLABS_API_KEY: ${{ steps.stem.outputs.elevenlabs == 'true' && secrets.ELEVENLABS_API_KEY || '' }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           TZ: Europe/Amsterdam
         run: python scripts/build_episodes.py --episodes episodes --store store --voices voices
 

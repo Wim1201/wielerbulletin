@@ -4,6 +4,9 @@
   "language": "nl",
   "site_url": "https://wim1201.github.io/wielerbulletin/",
   "engine": "piper",
+  "engine_per_kind": {
+    "special": "elevenlabs"
+  },
   "piper": {
     "voice": "nl_NL-ronnie-medium",
     "tempo": 1.1,
@@ -13,6 +16,17 @@
   },
   "elevenlabs": {
     "model": "eleven_v4",
-    "voice_id_secret": "ELEVENLABS_VOICE_ID"
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.9
+    },
+    "voices": {
+      "A": {
+        "name": "Wim",
+        "id": "FtCf7mUsqtdPve1GUmYE"
+      }
+    },
+    "credit_margin": 5000,
+    "from_date": "2026-12-04"
   }
 }
