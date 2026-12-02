@@ -152,6 +152,9 @@ Alles op de pc, zonder tegoed te gebruiken; er is niets opnieuw ingesproken en n
   (Developers → API Keys) leesrecht op *User*, of zet de sleutel van De week in commentaren (die het tegoed
   wel kan opvragen) in dit secret met `gh secret set ELEVENLABS_API_KEY`. Daarna een handmatige run: in de
   stap "Maak audio" moet dan "ElevenLabs-tegoed: nog … tekens deze maand" staan.
+- Opgelost op 02-12-2026: de sleutel heeft bij ElevenLabs leesrecht op *User* gekregen (het secret zelf is
+  niet gewijzigd). Handmatige run 46889656463: geslaagd, "ElevenLabs-tegoed: nog 77.117 tekens deze maand",
+  geen waarschuwing, alle tien afleveringen "up to date", niets ingesproken.
 - Nog niet in het echt gezien: een special met de stem "Wim" in de Action (eerste keer: vrijdag 4 december
   2026) en de melding bij een echte terugval.
 
