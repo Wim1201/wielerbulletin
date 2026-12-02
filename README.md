@@ -144,9 +144,16 @@ Alles op de pc, zonder tegoed te gebruiken; er is niets opnieuw ingesproken en n
 - Een gewijzigde special van vóór 4 december gaat naar Piper (`from_date`), niet naar ElevenLabs.
 - De huidige afleveringen met een kopie van de audio-branch: alle tien "up to date", geen enkel verzoek naar
   ElevenLabs. De eerstvolgende push spreekt dus niets opnieuw in.
+- Op GitHub, na de push (run 46886507051) en met een handmatige run (46886816650): beide geslaagd, alle tien
+  afleveringen "up to date", niets ingesproken. **De sleutel in het secret `ELEVENLABS_API_KEY` (van
+  09-10-2026) is geldig, maar mag het tegoed niet opvragen**: ElevenLabs antwoordt met HTTP 401, "missing the
+  permission user_read", en bij de run staat de waarschuwing "ElevenLabs-tegoed niet op te vragen". Zolang
+  dat zo is, gaat elke special naar Piper, met een melding. Oplossing: geef de sleutel bij ElevenLabs
+  (Developers → API Keys) leesrecht op *User*, of zet de sleutel van De week in commentaren (die het tegoed
+  wel kan opvragen) in dit secret met `gh secret set ELEVENLABS_API_KEY`. Daarna een handmatige run: in de
+  stap "Maak audio" moet dan "ElevenLabs-tegoed: nog … tekens deze maand" staan.
 - Nog niet in het echt gezien: een special met de stem "Wim" in de Action (eerste keer: vrijdag 4 december
-  2026), of de sleutel in het secret `ELEVENLABS_API_KEY` (van 09-10-2026) nog geldig is en het tegoed mag
-  opvragen, en de melding bij een echte terugval.
+  2026) en de melding bij een echte terugval.
 
 ### Getest op 01-12-2026
 
