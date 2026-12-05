@@ -150,8 +150,25 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-      - id: deploy
+
+      # GitHub Pages sometimes answers "Deployment failed, try again later" (5 Dec 2026, run #60
+      # and #61: audio was ready, only the deploy failed). So: one retry after a minute.
+      # Only if the second attempt fails as well does the run fail.
+      - id: deploy1
+        continue-on-error: true
         uses: actions/deploy-pages@v4
+
+      - name: Wacht een minuut voor tweede poging
+        if: steps.deploy1.outcome == 'failure'
+        run: sleep 60
+
+      - id: deploy2
+        if: steps.deploy1.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+
+      - name: Bepaal site-adres
+        id: deploy
+        run: echo "page_url=${{ steps.deploy1.outputs.page_url || steps.deploy2.outputs.page_url }}" >> "$GITHUB_OUTPUT"
 
       # Notification to the phone via ntfy.sh once the bulletin is in the app. Only if the
       # secret NTFY_TOPIC exists, and only when an episode was rendered in this run or the
